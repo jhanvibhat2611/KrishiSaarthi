@@ -3,6 +3,10 @@
 A local multilingual agricultural **evidence finder** for English, Hindi and
 Hinglish questions. The application uses pinned multilingual E5 and displays
 source passages with document/page citations. It does not generate answers.
+Optional application-only topic ranking recognizes English, Hindi and Hinglish
+topic cues and prioritizes matching passage bodies within 20 filtered E5 candidates.
+The UI shows the search wording and provides an independent on/off control.
+Disable all assistance controls to inspect unassisted E5; research runs are unchanged.
 
 ## Run the application
 
@@ -13,17 +17,17 @@ On the configured development machine, from this repository:
 ```
 
 Open **http://127.0.0.1:8767/** and choose a crop or search all crops. The local
-application collection contains **124 passages across five crop groups**:
+application collection contains **153 passages across five crop groups and four publications**:
 
 | Crop group | Passages |
 | --- | ---: |
-| Wheat | 16 |
-| Barley | 24 |
-| Spring maize | 22 |
-| Chickpea / gram | 25 |
-| Rapeseed / mustard | 36 |
+| Wheat | 20 |
+| Barley | 28 |
+| Maize (season-specific) | 29 |
+| Chickpea / gram | 36 |
+| Rapeseed / mustard | 40 |
 
-The source is PAU's Punjab-specific Rabi 2025–26 publication. The new collection
+Sources are PAU's Punjab-specific Rabi 2025–26 publication, ICAR-DMR's maize guide (2011), ICAR's state-specific Rabi 2021–22 advisory, and the Tamil Nadu government's Bengalgram guide excerpt (publication date unknown). Use the publication and source-applicability filters; maize seasons are not interchangeable. The new collection
 uses AI-assisted source selection, not invented human approvals. It is separate
 from the unchanged 15-passage research pilot and is **not a verified benchmark**.
 Source dates, regional restrictions and cultivation conditions remain applicable.
@@ -50,11 +54,12 @@ separate, with known generation failures and outstanding human assessment.
   Generator interface, deterministic mock, CitationValidator and RAGPipeline.
 - Optional pinned local MLX adapter with offline checkpoint validation and measured local inference support.
 
-- Local cream-and-green evidence UI with crop filtering and read-only PAU E5 retrieval (Top-K=5)
+- Local cream-and-green evidence UI with crop filtering and read-only official-source E5 retrieval (Top-K=5)
   and an explicitly selected synthetic fallback; see [launch instructions](docs/retrieval-ui.md).
 
-No training, query translation/normalization, voice or image analysis is
-implemented. Historical retrieval experiments remain separate from RAG. Public
+No model training, general query translation, voice or image analysis is implemented.
+The application has optional bounded Hinglish glossary and everyday-word expansion;
+these do not alter research baselines. Historical retrieval experiments remain separate from RAG. Public
 source code/tests contain synthetic fixtures; research documents, extracted text,
 annotations, weights and experiment outputs remain local under ignored `data/`.
 No synthetic result is a research finding.

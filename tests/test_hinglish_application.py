@@ -5,7 +5,7 @@ from krishisaarthi.ui.local import LocalRetrieval, ApplicationRetrieval
 from krishisaarthi.ui.server import validate_payload
 
 @pytest.mark.parametrize('q,words',[
- ('gehu kab ugana chahiye',['wheat','when','grow','should']),
+ ('gehu kab ugana chahiye',['wheat','when','sow','should']),
  ('GEHUN ki buwai kab kare?',['wheat','sowing','when']),
  ('makka ko paani kab dena chahiye?',['maize','water','when']),
  ('chana kis mitti mein ugaye?',['chickpea','soil','grow']),
@@ -62,7 +62,7 @@ def test_search_adapter_sends_only_transformed_question_and_retains_original(tmp
     assert seen==[r['query_transformation']['search_query']] and seen[0]!=q
     assert r['query_transformation']['original_query']==q
     assert [p.model_dump() for p in ps]==before
-    service.search({'query':q,'language':'hinglish','normalize_hinglish':False})
+    service.search({'query':q,'language':'hinglish','normalize_hinglish':False,'rank_assistance':False})
     assert seen[-1]==q
 
 
@@ -78,3 +78,20 @@ def test_spacing_and_rain_preserve_logical_conditions():
     r=normalize(q,'hinglish')
     assert r['original_query']==q
     assert r['search_query']=='row to row spacing 42 cm not and rainfed re-sowing'
+
+
+@pytest.mark.parametrize('crop', ['chana', 'gehu', 'makka'])
+@pytest.mark.parametrize('verb', ['ugana', 'ugaana', 'ugaye', 'ugaaye'])
+def test_planting_time_phrases_across_crops_and_spellings(crop, verb):
+    q=f'{crop} kab {verb} chahiye'
+    r=normalize(q, 'hinglish')
+    assert 'when to sow' in r['search_query']
+    assert r['original_query']==q
+    assert {'original': f'kab {verb}', 'replacement': 'when to sow'} in r['replacements']
+    assert normalize(q, 'hinglish', False)['search_query']==q
+
+
+def test_growing_is_not_unconditionally_reinterpreted_as_sowing():
+    assert 'sow' not in normalize('chana kis mitti mein ugaana chahiye', 'hinglish')['search_query']
+    r=normalize('Punjab mein spring makka kab ugaana nahi chahiye 20 kg', 'hinglish')
+    assert r['search_query']=='Punjab in spring maize when to sow not should 20 kg'

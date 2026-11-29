@@ -130,3 +130,39 @@ def test_reject_invalid_source_qualification(tmp_path,bad):
     elif bad=='offset':q['evidence_span']['end_char']+=1
     else:q['evidence_span']['content_sha256']='0'*64
     with pytest.raises(ValueError):construct([d],[],plan)
+
+
+def test_multisource_context_uses_actual_metadata_and_separate_cache(tmp_path):
+    from test_dense import FakeEncoder,SPECS
+    from krishisaarthi.retrieval.application_e5 import ApplicationE5
+    d,plan=fixture(tmp_path);passages=construct([d],[],plan)
+    for p in passages:
+        p.domain_metadata.update(publisher='Synthetic institute',publication_date='2001',geographic_applicability=['Synthetic region'],crop='maize')
+    spec={**SPECS['e5'],'application_context':'source-metadata-v2'}
+    current=ApplicationE5(FakeEncoder(768),spec,'synthetic');current.bind_context(passages)
+    text=current.formatted([passages[0].text],'passage')[0]
+    assert 'Synthetic institute' in text and '2001' in text and 'Synthetic region' in text
+    assert 'PAU' not in text and 'Punjab' not in text and 'Spring maize' not in text
+    legacy=ApplicationE5(FakeEncoder(768),SPECS['e5'],'synthetic')
+    assert current.model_fingerprint!=legacy.model_fingerprint
+
+
+def test_source_and_region_filtering_rejects_unknown_and_keeps_empty_result(tmp_path):
+    import threading
+    from krishisaarthi.ui.local import LocalRetrieval
+    from krishisaarthi.schemas import RetrievalResult
+    d,plan=fixture(tmp_path);ps=construct([d],[],plan)
+    other=d.model_copy(update={'document_id':'other','domain_metadata':{'geographic_applicability':['other region']}})
+    class Retriever:
+        _query_vectors={};token_lengths={}
+        def search(self,q,k):
+            return [RetrievalResult(query_id=q.query_id,passage_id=p.passage_id,document_id=p.document_id,rank=i+1,score=1.0,evidence_span=p.evidence_span,retriever_id='synthetic') for i,p in enumerate(ps)]
+    service=LocalRetrieval.__new__(LocalRetrieval)
+    service.documents={d.document_id:d,'other':other};service.passages={p.passage_id:p for p in ps};service.lock=threading.Lock();service.retriever=Retriever();service.collection_info={'crop_counts':{'barley':len(ps)}}
+    q={'query':'synthetic','language':'en','source':'other','region':'other region'}
+    assert service.search(q)['results']==[]
+    for invalid in [{'source':'unknown'},{'region':'unknown'}]:
+        with pytest.raises(ValueError):service.search({**q,**invalid})
+    valid=service.search({**q,'source':d.document_id,'region':'all'})
+    assert len(valid['results'])==len(ps)
+    assert all(x['document_id']==d.document_id for x in valid['results'])

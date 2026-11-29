@@ -22,6 +22,8 @@ def main():
     _, passages, manifest = load(args.collection)
     start = time.perf_counter()
     encoder, spec = load_encoder(root)
+    if manifest.get('document_count', 1) > 1:
+        spec = {**spec, 'application_context': 'source-metadata-v2'}
     cache = private_path(root/'data/application-embeddings')
     retriever = ApplicationE5(encoder, spec, manifest['corpus_fingerprint'], cache)
     retriever.index(passages)

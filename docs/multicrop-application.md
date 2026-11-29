@@ -1,3 +1,83 @@
+# Current application coverage expansion (29 November 2026)
+
+The default launcher uses `data/application-coverage-v2/final-snapshot`:
+**153 passages, five crop groups, four publications**. Counts are wheat 20,
+barley 28, maize 29, chickpea 36, and rapeseed–mustard 40. The previous 128
+passage records are inherited unchanged; 25 new contiguous regions produce
+25 additional passages using the existing 256-token/48-overlap configuration.
+
+Two official PDFs add coverage: ICAR Rabi Agro Advisory for Farmers (September
+2021; state-specific 2021–22 guidance) and Tamil Nadu's Bengalgram crop-guide
+excerpt (date unknown). Exact canonical text, hashes, source PDFs, page files,
+region/printed-page references, scope qualifications, and local review materials
+are in the ignored `data/application-coverage-v2/` directory. Every new interval
+was matched against rendered pages by the assistant, not a human reviewer.
+No source text, dates, human approvals or ground-truth labels were invented.
+
+The additions cover Punjab wheat first irrigation, a separate conditional
+Haryana/Delhi four-irrigation schedule, mustard subtype seed-rate/spacing,
+regional chickpea seed rates/spacing and seed-production harvest/drying,
+UP barley sowing depth/harvest season, and maize harvest/shelling/drying.
+Different regions, seasons, seed-production and food-grain contexts must not
+be combined into a single recommendation. Unknown licenses remain unknown;
+all restricted artifacts stay local and Git-ignored.
+
+Several exploratory misses were ranking failures: PAU barley, spring-maize
+and chickpea spacing already existed. No duplicate copies or query-specific
+ranking rules were added. Exact water depths, post-rain adjustment formulas,
+comprehensive variety calendars, barley damp-storage guidance, field diagnosis,
+and live prices/weather remain gaps. Source inconsistencies (including two
+conflicting maize sowing windows on one ICAR page) were excluded, not repaired.
+No new pesticide or nutrient-dose sections were admitted.
+
+The frozen 15-passage research pilot, signed annotations, HOLD records,
+benchmark splits and all historical results remain unchanged. This application
+snapshot is not a new research benchmark. Original test queries are used only
+for exploratory checks, never new gold labels or accuracy claims.
+
+Rebuild only the application embeddings from this already validated snapshot:
+
+```sh
+PYTHONPATH=src .venv/bin/python scripts/prepare_application_cache.py --collection data/application-coverage-v2/final-snapshot
+./scripts/start_local_app.sh
+```
+
+The pinned local E5 model and existing source-context representation are reused.
+No models, dependencies or retrieval algorithms were added. The private
+`prepare.py` and `extract.py` record source acquisition/selection construction.
+The following sections preserve earlier collection history.
+
+# Previous multi-source application update (128 passages)
+
+The previous default launcher used `data/application-multisource-v1/final-snapshot`:
+128 passages from two publications. All 124 v2 passage records are inherited
+unchanged; four contiguous maize source regions add soils, season-specific sowing,
+zero-till planting and conventional flat planting. Counts: wheat 16, barley 24,
+maize 26, chickpea 25, rapeseed–mustard 37.
+
+The added ICAR-DMR publication is dated 2011 on physical PDF page 2, despite the
+ICAR-IIMR catalogue listing 2017. Its original, canonical text, page files,
+selection intervals, audit and acquisition blockers are private under
+`data/application-multisource-v1/`. The crop-protection and fertilizer tables,
+ambiguous/cross-page material and all other unselected intervals remain excluded.
+Rendered-page inspection is AI-assisted, not human verification or current advice.
+
+The IIPR technologies PDF and DRMR English production-guide links returned 404.
+They were NOT added. No claims of four publishers or new chickpea/mustard coverage
+are warranted. Licensing remains unknown; redistribution permission is not established.
+
+Publication and source-applicability filters preserve E5 ordering inside the
+selected subset. Applicability labels describe sources, not universal suitability.
+The application embedding context now uses actual publisher/date/region metadata
+for multi-document snapshots, with a separate cache fingerprint. Legacy single-
+source cache representation and all research baselines are unchanged.
+
+Browse Sources is available at `/sources`. Metadata comes from validated loaded
+records; restricted source text is never packaged into the static page.
+The existing pinned E5 checkpoint was reused; no new model or labeled experiment.
+
+The sections below document the previous v2 collection and remain historical.
+
 # Multi-crop local application
 
 The user expanded the assignment scope to at least three crops and authorized
@@ -196,7 +276,7 @@ filter. Source conditions and remaining concerns are now visible on each evidenc
 card rather than only inside citation details. Structurally valid citations are
 not factual verification.
 
-Use both assistance switches for the application demo; switch them off to inspect
+Use the assistance controls for the application demo; switch all of them off to inspect
 unassisted E5 behavior. Multi-part questions can still miss evidence, even when it
 exists in the collection. Inspect source conditions before combining passages.
 Private before/after checks are stored under `data/application-fixes-v1/`; they
@@ -214,3 +294,49 @@ remote image requests or new public data routes are introduced.
 Hindi queries receive Hindi response guidance, but original evidence remains
 English. Two private Hindi summary drafts are pending human review and are not
 used as approved answers. No generation or automatic review approval is enabled.
+
+
+## Optional application topic ranking (29 November 2026)
+
+`ui/ranking.py` adds fixed multilingual topic cues to the application search query,
+then stably prioritizes passage bodies matching requested topics within the first
+20 E5 candidates after crop, publication and geographic filters. Multiple requested
+topics receive preference when they occur together. Equal topic counts retain E5
+order; source metadata, passage IDs and original cosine scores are unchanged.
+`ranking_diagnostics.e5_rank` is the rank for the assisted query, not an unassisted
+baseline rank. The original question and actual search wording remain visible.
+
+The independent **Prioritize requested topics** checkbox defaults on for application
+collections only. Frozen-pilot retrieval and research adapters do not enable it.
+Unknown wording and recognized negation receive no topic expansion or reordering.
+This is a limited dictionary and lexical heuristic, not translation, entailment,
+answerability detection or a guarantee of multi-passage completeness. Incidental
+matches can be promoted and relevant evidence outside the candidate window can
+still be missed. Field-specific best-variety advice remains unsupported.
+
+Thirty private development queries compare ranking enabled/disabled with the same
+existing vocabulary controls. Saved results are in `data/application-ranking-v1/`.
+They are development observations, not a held-out benchmark or an accuracy score.
+
+
+### Topic ranking v2: context checks
+
+The application now recognizes additional row-distance and Romanized sowing wording,
+requires irrigation instructions rather than merely “irrigated conditions”, and
+separately matches explicit cob-drying instructions. Natural dry-husk maturity
+signs do not count as cob-drying instructions.
+
+For a recognized single-region question, passage-level jurisdiction in the leading
+conditions clause is checked before the candidate window. Explicit other-region
+passages are excluded; negative disclaimers such as “not Punjab” are not treated
+as positive applicability. Unknown jurisdictions remain unverified; multi-region
+comparisons retain candidates. Explicit sole-crop requests exclude passage scopes
+or topics marked intercropping, nursery or transplanting. This can return fewer
+than five results. These checks are limited rules, not complete semantic reasoning.
+
+The original 30 questions were retested with ranking ON/OFF; private artifacts are
+in `data/ranking-30-retest-v2/final/`. All 30 OFF rankings were unchanged. Every
+previously identified topic passage ranked first with ON; this is a development
+check on questions used during fixes, not a benchmark accuracy claim. Source
+qualifications and incomplete-support warnings still apply. Research adapters,
+corpus records and historical runs remain unchanged.

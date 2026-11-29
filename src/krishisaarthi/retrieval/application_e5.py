@@ -8,7 +8,8 @@ CROP_LABELS = {'wheat':'Wheat','barley':'Barley','maize':'Spring maize',
 
 class ApplicationE5(E5Retriever):
     def __init__(self, encoder, spec, corpus_fingerprint, cache_dir=None):
-        super().__init__(encoder, {**spec, 'application_representation':REPRESENTATION}, corpus_fingerprint, cache_dir)
+        representation = spec.get('application_context', REPRESENTATION)
+        super().__init__(encoder, {**spec, 'application_representation':representation}, corpus_fingerprint, cache_dir)
         self._source_context = {}
 
     def bind_context(self, passages):
@@ -19,6 +20,14 @@ class ApplicationE5(E5Retriever):
                 raise ValueError('Unknown crop context')
             topic = p.domain_metadata.get('topic','Source evidence')
             context = f'Crop: {CROP_LABELS[crop]}. Source section: {topic}. Punjab, India. PAU Rabi 2025–26.\n'
+            if self.spec.get('application_context') == 'source-metadata-v2':
+                metadata = p.domain_metadata
+                label = 'Maize' if crop == 'maize' else CROP_LABELS[crop]
+                region = '; '.join(metadata.get('geographic_applicability', [])) or 'Not recorded'
+                context = (f'Crop: {label}. Source section: {topic}. '
+                           f"Publisher: {metadata.get('publisher', 'Not recorded')}. "
+                           f"Publication: {metadata.get('publication_date', 'Not recorded')}. "
+                           f"Applicability: {region}. Season: {metadata.get('season', metadata.get('applicability', {}).get('season', 'See source passage'))}.\n")
             if p.text in self._source_context and self._source_context[p.text] != context:
                 raise ValueError('Ambiguous duplicate source text context')
             self._source_context[p.text] = context

@@ -8,6 +8,7 @@ from .qa import answer_question
 
 STATIC = Path(__file__).with_name('static')
 ASSETS = {'/': ('index.html', 'text/html'), '/app.js': ('app.js', 'text/javascript'), '/style.css': ('style.css', 'text/css'), '/field-hero.jpg': ('field-hero.jpg', 'image/jpeg')}
+ASSETS.update({'/sources': ('sources.html', 'text/html'), '/sources.js': ('sources.js', 'text/javascript')})
 DOCUMENTS = [
     {'passage_id': 'synthetic-water-01', 'document_id': 'demo-notebook-water', 'title': 'Water observations', 'section': 'Notebook A · entry 1', 'text': 'SYNTHETIC: An invented wheat research notebook compares two fictional irrigation observation plots. This example contains no irrigation schedule or watering recommendation.', 'terms': 'water irrigation wheat pani paani sinchai gehu gehun पानी सिंचाई गेहूँ गेहूं'},
     {'passage_id': 'synthetic-soil-02', 'document_id': 'demo-notebook-soil', 'title': 'Soil sample records', 'section': 'Notebook B · entry 2', 'text': 'SYNTHETIC: A fictional researcher labels wheat soil samples Cedar and Willow before recording observations. These invented labels are not soil classes or fertilizer advice.', 'terms': 'soil sample fertilizer wheat mitti khaad gehu gehun मिट्टी खाद उर्वरक गेहूँ गेहूं'},
@@ -24,8 +25,13 @@ def validate_payload(payload):
         raise ValueError('Choose English, Hindi or Hinglish.')
     if payload.get('crop', 'all') not in ('all', 'wheat', 'barley', 'maize', 'chickpea', 'mustard'):
         raise ValueError('Choose an available crop.')
+    for field in ('source', 'region'):
+        if not isinstance(payload.get(field, 'all'), str) or len(payload.get(field, 'all')) > 500:
+            raise ValueError('Invalid source/applicability filter.')
     if type(payload.get('normalize_hinglish', True)) is not bool:
         raise ValueError('Hinglish assistance must be true or false.')
+    if type(payload.get('rank_assistance', True)) is not bool:
+        raise ValueError('Ranking assistance must be true or false.')
     if type(payload.get('expand_terms', True)) is not bool:
         raise ValueError('Search terminology assistance must be true or false.')
     return q, language
@@ -58,6 +64,10 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.allowed_host():
             self.reply(403, b'{"error":"Host not allowed"}'); return
+        if self.path == '/api/sources':
+            from .catalog import source_catalog
+            self.reply(200, json.dumps(source_catalog(getattr(self.server, 'retrieval', None))).encode())
+            return
         if self.path == '/api/status':
             service = getattr(self.server, 'retrieval', None)
             status = {'live_available':service is not None}

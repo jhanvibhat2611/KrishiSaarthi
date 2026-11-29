@@ -47,6 +47,7 @@ class CachedE5(E5Retriever):
 
 class LocalRetrieval:
     normalize_hinglish = False
+    rank_assistance = False
     corpus_fingerprint = CORPUS
     collection_info = {'version':'PAU Pilot v0.1','passage_count':15,'crop_counts':{'wheat':15},'curation':'Previously selected research pilot'}
     def __init__(self, root):
@@ -72,6 +73,11 @@ class LocalRetrieval:
         from .server import validate_payload
         question, language = validate_payload(payload)
         crop = payload.get('crop', 'all')
+        source = payload.get('source', 'all')
+        region = payload.get('region', 'all')
+        require(source == 'all' or source in self.documents, 'Source unavailable')
+        available_regions = {r for d in self.documents.values() for r in d.domain_metadata.get('geographic_applicability', [])}
+        require(region == 'all' or region in available_regions, 'Applicability unavailable')
         require(crop == 'all' or crop in self.collection_info['crop_counts'], 'Crop unavailable in this collection')
         from .availability import notices
         from .hinglish import normalize
@@ -80,24 +86,39 @@ class LocalRetrieval:
         from .search_terms import expand
         transformation = expand(transformation, language,
             self.normalize_hinglish and payload.get('expand_terms', True))
+        from .ranking import prepare, rerank, VERSION, WINDOW
+        ranking_enabled = self.rank_assistance and payload.get('rank_assistance', True)
+        if ranking_enabled:
+            transformation = prepare(transformation)
+        topics = transformation.get('ranking_topics', [])
         query = Query(query_id='local-request', text=transformation['search_query'], language=language)
         with self.lock:
             try:
-                hits = self.retriever.search(query, 5 if crop == 'all' else len(self.passages))
+                hits = self.retriever.search(query, 5 if not ranking_enabled and crop == source == region == 'all' else len(self.passages))
             finally:
                 self.retriever._query_vectors.clear()  # No retained query cache/history.
                 self.retriever.token_lengths.pop('query:local-request', None)
-        results = []
+        eligible = []
         for rank, hit in enumerate(hits, 1):
             p = self.passages.get(hit.passage_id)
             require(p is not None and hit.document_id == p.document_id and hit.evidence_span == p.evidence_span and hit.rank == rank, 'Returned provenance mismatch')
             if crop != 'all' and p.domain_metadata.get('crop', 'wheat') != crop:
                 continue
-            if len(results) == 5:
-                break
+            if source != 'all' and p.document_id != source:
+                continue
+            if region != 'all' and region not in self.documents[p.document_id].domain_metadata.get('geographic_applicability', []):
+                continue
+            eligible.append(hit)
+        matches = {}
+        if ranking_enabled:
+            eligible, matches = rerank(eligible, self.passages, topics, question)
+        results = []
+        for hit in eligible[:5]:
+            p = self.passages[hit.passage_id]
             doc = self.documents[p.document_id]
             pages = [x.page_number for x in p.page_references]
             results.append({'rank':len(results)+1, 'passage_id':p.passage_id, 'document_id':p.document_id,
+                'ranking_diagnostics':{'e5_rank':hit.rank,'topic_matches':matches.get(hit.passage_id, [])},
                 'title':p.domain_metadata.get('topic', doc.original_filename), 'text':p.text, 'pages':pages, 'source_url':doc.source_url,
                 'section':'Physical PDF pages: '+', '.join(map(str,pages)),
                 'citation':f"{doc.original_filename} · PDF page(s) {', '.join(map(str,pages))} · {p.passage_id}",
@@ -105,8 +126,9 @@ class LocalRetrieval:
                 'document_metadata':doc.domain_metadata})
         return {'mode':'local_e5', 'live_available':True, 'corpus_fingerprint':self.corpus_fingerprint, 'collection':self.collection_info,
                 'query_transformation':transformation,
-                'availability_notices':notices(question, crop),
-                'results':results, 'warning':'Punjab · Rabi 2025–26. Retrieved evidence is not a verified answer or current agricultural advice.'}
+                'ranking':{'enabled':ranking_enabled,'version':VERSION if ranking_enabled else None,'topics':topics,'candidate_window':WINDOW if ranking_enabled else None,'notice':'Explicit passage-region and sole-crop conflicts are excluded when recognized. Unknown scope is retained; topic matches are not proof of a complete answer.'},
+                'availability_notices':notices(question, crop, multisource=len(self.documents)>1),
+                'results':results, 'warning':'Sources differ in region, season and publication date. Read each citation and condition; retrieved evidence is not verified advice.'}
 
 
 def load_encoder(root):
@@ -133,6 +155,7 @@ class ApplicationCachedE5(ApplicationE5):
 class ApplicationRetrieval(LocalRetrieval):
     """Explicit application-only snapshot; never substitutes for the frozen pilot."""
     normalize_hinglish = True
+    rank_assistance = True
     def __init__(self, root, directory):
         from ..corpus.application import load
         root = Path(root).resolve()
@@ -144,8 +167,13 @@ class ApplicationRetrieval(LocalRetrieval):
         self.corpus_fingerprint = manifest['corpus_fingerprint']
         self.collection_info = {k:manifest[k] for k in ('version','passage_count','crop_counts')}
         self.collection_info['coverage_notes'] = manifest.get('coverage_notes', {})
+        self.collection_info['sources'] = {d.document_id: d.domain_metadata.get('title', d.original_filename) for d in docs}
+        self.collection_info['regions'] = sorted({r for d in docs for r in d.domain_metadata.get('geographic_applicability', [])})
+        self.collection_info['multisource'] = len(docs)>1
         self.collection_info['curation'] = 'AI-assisted source selection; not human-verified. Original pilot review retained for inherited wheat passages.'
         encoder, spec = load_encoder(root)
+        if len(docs)>1:
+            spec = {**spec, 'application_context': 'source-metadata-v2'}
         self.retriever = ApplicationCachedE5(encoder, spec, self.corpus_fingerprint, root/'data/application-embeddings')
         self.retriever.expected_count = len(passages)
         self.retriever.index(passages)  # Existing bound cache only; no encoding on startup.

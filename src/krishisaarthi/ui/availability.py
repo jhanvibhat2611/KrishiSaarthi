@@ -15,7 +15,7 @@ MESSAGES = {
 }
 
 
-def notices(question, crop="all"):
+def notices(question, crop="all", multisource=False):
     findings=[]
     if LIVE.search(question) and PRICE.search(question):
         findings.append({'code':'live_prices','message':MESSAGES['live_prices'],'policy':VERSION})
@@ -40,4 +40,9 @@ def notices(question, crop="all"):
         add('outside_region_scope', 'These sources are Punjab-specific. Retrieved passages do not establish applicability to the other region mentioned.')
     if re.search(r'\b(?:fungicides?|pesticides?|diagnos\w*|treatments?)\b|फफूंदनाशक|कीटनाशक|निदान|इलाज', question, re.I):
         add('treatment_evidence_check', 'Disease descriptions alone cannot establish a diagnosis or treatment. Check for explicit disease-specific instructions, all conditions and source date; this app does not verify current treatment suitability.')
+    if multisource:
+        for finding in findings:
+            finding['message'] = finding['message'].replace('static PAU collection', 'static source collection').replace('spring maize,', 'maize (season-specific),')
+            if finding['code'] == 'outside_region_scope':
+                finding['message'] = 'Sources have different regional scopes. Check each passage’s applicability; national coverage does not establish local suitability.'
     return findings

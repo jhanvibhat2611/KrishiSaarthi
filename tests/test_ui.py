@@ -96,3 +96,14 @@ def test_real_endpoint_uses_service_without_qa(server):
         with pytest.raises(HTTPError) as e:
             urlopen(Request(server+'/api/retrieve', data=b'{"query":"synthetic","language":"en"}'))
         assert e.value.code==503 and b'private source' not in e.value.read()
+
+
+def test_source_library_routes_and_unavailable_state(server):
+    for path in ['/sources', '/sources.js']:
+        with urlopen(server+path) as response:
+            assert response.status == 200
+    with urlopen(server+'/api/sources') as response:
+        assert json.load(response)=={'available':False}
+    with pytest.raises(HTTPError) as exc:
+        urlopen(Request(server+'/api/sources',headers={'Host':'outside.invalid'}))
+    assert exc.value.code==403

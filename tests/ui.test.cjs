@@ -15,7 +15,7 @@ class Element {
 }
 function setup(fetch, withCollection = false) {
   const nodes = Object.fromEntries(['search-form','question','language','submit','results','status','result-count','input-error','answer-panel','mode'].map(x=>[x,new Element()]));
-  if(withCollection){nodes.crop=new Element();nodes.crop.value='all';nodes['collection-info']=new Element();nodes['normalize-hinglish']=new Element();nodes['normalize-hinglish'].checked=true;nodes['expand-terms']=new Element();nodes['expand-terms'].checked=true;nodes['search-interpretation']=new Element();}
+  if(withCollection){nodes['rank-assistance']=new Element();nodes['rank-assistance'].checked=true;nodes.crop=new Element();nodes.crop.value='all';nodes['collection-info']=new Element();nodes['normalize-hinglish']=new Element();nodes['normalize-hinglish'].checked=true;nodes['expand-terms']=new Element();nodes['expand-terms'].checked=true;nodes['search-interpretation']=new Element();}
   nodes.language.value='en'; nodes.mode.value='synthetic'; const examples=['soil','water','seed'].map(x=>{const e=new Element();e.dataset.query=x;return e;});
   nodes['search-form'].requestSubmit=()=>nodes['search-form'].events.submit({preventDefault(){}});
   vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../src/krishisaarthi/ui/static/app.js'),'utf8'),{document:{querySelector:s=>nodes[s.slice(1)],querySelectorAll:()=>examples,createElement:()=>new Element()},fetch,setTimeout,clearTimeout,AbortController});
@@ -123,3 +123,18 @@ test('Hindi response guidance does not fabricate a translated source answer',asy
  assert.ok(JSON.stringify(nodes.results).includes(result.text));
  assert.equal(nodes.submit.textContent,'स्रोत खोजें');
 });
+
+ test('topic ranking is disclosed and can be disabled independently',async()=>{
+ let payload;
+ const {nodes,send}=setup(async(url,opts)=>{
+  if(url==='/api/status')return {ok:true,json:async()=>({live_available:false})};
+  payload=JSON.parse(opts.body);
+  return {ok:true,json:async()=>({mode:'local_e5',results:[],query_transformation:{applied:payload.rank_assistance,search_query:'SYNTHETIC original'},ranking:{topics:payload.rank_assistance?['row spacing']:[]}})};
+ },true);
+ nodes.mode.value='local_e5';nodes.language.value='hi';nodes.question.value='SYNTHETIC original';
+ await send();assert.equal(payload.rank_assistance,true);
+ assert.ok(nodes['search-interpretation'].textContent.includes('Topic priority: row spacing'));
+ nodes['rank-assistance'].checked=false;await send();
+ assert.equal(payload.rank_assistance,false);assert.equal(payload.normalize_hinglish,true);
+ assert.equal(nodes.question.value,'SYNTHETIC original');
+ });

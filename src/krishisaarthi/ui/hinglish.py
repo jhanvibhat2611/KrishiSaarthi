@@ -5,10 +5,14 @@ are retained. No evidence, annotation, expected answer or query ID is consulted.
 """
 import re
 
-VERSION = 'application-hinglish-glossary-v2'
+VERSION = 'application-hinglish-glossary-v3'
 # Ambiguous standalone words (e.g. "jau" = barley / "shall I go") are omitted.
 # No stemming, fuzzy replacement, inferred quantities or inferred crop filters.
 GLOSSARY = {
+    # Timing phrases express planting intent; standalone grow remains broad
+    # (e.g. soil suitability). Longest phrase matching keeps this contextual.
+    'kab ugana': 'when to sow', 'kab ugaana': 'when to sow',
+    'kab ugaye': 'when to sow', 'kab ugaaye': 'when to sow',
     'gehu': 'wheat', 'gehoon': 'wheat', 'gehun': 'wheat', 'gehuun': 'wheat',
     'gehoo': 'wheat', 'gehूं': 'wheat', 'gehun ki': 'wheat',
     'makka': 'maize', 'makai': 'maize', 'makkai': 'maize',
@@ -25,7 +29,7 @@ GLOSSARY = {
     'kaunse': 'which', 'konsa': 'which', 'konsi': 'which', 'kya': 'what',
     'buvai': 'sowing', 'buwai': 'sowing', 'buai': 'sowing', 'boyai': 'sowing',
     'bona': 'sow', 'bone': 'sowing', 'boein': 'sow', 'boye': 'sow',
-    'ugana': 'grow', 'ugane': 'growing', 'ugaye': 'grow',
+    'ugana': 'grow', 'ugaana': 'grow', 'ugane': 'growing', 'ugaye': 'grow',
     'katai': 'harvesting', 'katayi': 'harvesting', 'kaatna': 'harvest',
     'sinchai': 'irrigation', 'sichai': 'irrigation', 'paani': 'water', 'pani': 'water',
     'mitti': 'soil', 'beej': 'seed', 'khad': 'fertilizer', 'khaad': 'fertilizer',

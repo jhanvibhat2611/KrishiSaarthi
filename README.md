@@ -2,9 +2,15 @@
 
 A local multilingual agricultural **evidence finder** for English, Hindi and
 Hinglish questions. The application uses pinned multilingual E5 and displays
-source passages with document/page citations. It does not generate answers.
+source passages with document/page citations. The default local launcher also enables
+optional source-linked summaries in English, Hindi and Hinglish: 26 topics across
+five crops, matched by a controlled paraphrase grammar. These are AI-prepared
+translations pending human review, not unrestricted LLM-generated answers.
+Experimental Direct/RAG and local Qwen results remain separate.
 Optional application-only topic ranking recognizes English, Hindi and Hinglish
-topic cues and prioritizes matching passage bodies within 20 filtered E5 candidates.
+topic cues and exact letter-number cultivar codes within 20 filtered E5 candidates.
+Application ranking v3 distinguishes the state abbreviation `UP` from English
+“earthing up” and adds climate, manual-weeding and earthing-up cues.
 The UI shows the search wording and provides an independent on/off control.
 Disable all assistance controls to inspect unassisted E5; research runs are unchanged.
 
@@ -32,14 +38,91 @@ uses AI-assisted source selection, not invented human approvals. It is separate
 from the unchanged 15-passage research pilot and is **not a verified benchmark**.
 Source dates, regional restrictions and cultivation conditions remain applicable.
 
-Private source files and the existing pinned model/cache are required; startup
+Private source files, the existing pinned E5 model/cache, and
+`data/application-language-cards-v2/cards.json` are required for the default launcher; startup
 fails if they are missing or changed. A public clone can run the explicitly labeled
 synthetic demo after baseline setup using `python -m krishisaarthi.ui.server`.
-No restricted source text or weights are distributed in Git.
+No restricted source text, translated answer catalogue or weights are distributed in Git.
+For evidence-only mode on the configured machine, run `ENABLE_LOCAL_ANSWERS=0 ./scripts/start_local_app.sh`.
+Answer cards do not load Qwen or call a paid API. Select Auto-detect or override the
+language, enable the source-linked answer checkbox, and inspect the citations.
+Unknown wording, missing retrieved support or unsupported conditions yield a
+coverage message; this is not proof that the entire corpus lacks information.
 
 See [multi-crop setup and limitations](docs/multicrop-application.md) and the
 [submission guide](docs/submission-guide.md). RAG/Direct-LLM experiments remain
 separate, with known generation failures and outstanding human assessment.
+
+## Install for the real local demo
+
+Use Python 3.12 (the tested local environment) and Node.js for frontend tests:
+
+```sh
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements-dense.lock
+python -m pip install --no-deps -e .
+./scripts/start_local_app.sh
+```
+
+This installs dependencies, not checkpoints or restricted data. The real app additionally needs the existing private `data/application-coverage-v2/final-snapshot/`, original source/canonical files referenced by it, pinned E5 files under `data/models/e5/`, its existing embedding cache and `data/application-language-cards-v2/cards.json`. Do not substitute an unvalidated public dataset or rebuild a research index merely to make startup pass. This repository alone cannot recreate restricted assets; on the configured machine they already exist. Missing assets should produce a blocker, not silent synthetic results.
+
+Open http://127.0.0.1:8767/; use `PORT=8778 ./scripts/start_local_app.sh` if that port is occupied. Keep the terminal open. See [DEMO.md](DEMO.md) for six fixed demonstration questions. No paid API, Qwen download or generation is needed for catalogue summaries. Each real passage shows its original E5 cosine score as **uncalibrated retrieval score, not a probability**. Optional topic ordering can change displayed ranks without changing those scores.
+
+## Report-polish derived analyses
+
+The presentation-ready [report PDF](submission/KrishiSaarthi_Report.pdf), [editable Word report](submission/KrishiSaarthi_Report.docx) and [Markdown report](submission/report.md) are included in the submission package. Private build and audit artifacts remain in `data/submission-report-v4/output/`. The original research reports, signed wheat pilot and expanded dataset are unchanged.
+
+```sh
+# Reads saved rankings only: no model inference, retrieval or label changes.
+# Output directory must be new and Git-ignored.
+.venv/bin/python scripts/analyze_saved_rankings.py --output data/report-derived-new
+```
+
+The export `queries.jsonl` has query IDs, language, question text, proposed answerability and target passage IDs, **no source text**. The instructor submission copy is [submission/qa-set.jsonl](submission/qa-set.jsonl), with [provenance and usage notes](submission/README.md). It remains provisional, not verified gold; original annotations and raw research files stay private. `analysis.json`, `answerability.csv` and `standard-metrics.csv` preserve input hashes and definitions. Standard metrics use exact passage IDs on the 300 positive variants; 60 negative variants are excluded. The answerability diagnostic uses all 360 and fits a single threshold per method to maximize accuracy on those same examples, with per-language reporting and no language-specific refit. It is not deployed in the app.
+
+BGE-M3's threshold diagnostic reaches 86.11% accuracy versus the 83.33% always-answerable baseline, with TP=282, FP=32, TN=28, FN=18. Its 91.86% F1 does not imply strong negative detection: 32 of 60 negative questions are accepted. This is same-data development analysis, not held-out performance or calibrated confidence.
+
+## Assignment and evaluation status
+
+See [assignment alignment](docs/assignment-alignment.md) for the PDF requirements,
+implemented modules, remaining generation limitations and deliverable locations.
+The expanded application evaluation has 360 provisional AI-authored query variants
+across 120 nominal needs. Its labels are not verified gold; it is development
+material, including questions used for application improvements. Do not describe
+reference coverage as answer accuracy or mix it with the frozen wheat benchmark.
+Research reports and private annotations remain Git-ignored.
+
+## Submission results and limitations
+
+The versioned local package is `data/submission-final-v1/output/`: paper in Word/PDF,
+editable slides, slide PDF, exact saved retrieval metrics and a provenance manifest.
+Older packages remain unchanged. The polished report includes the supplied author names and student IDs. Human assessment is explicitly pending; no approvals are fabricated.
+
+| Saved experiment | Actual result | Scope |
+| --- | --- | --- |
+| Expanded unfiltered retrieval | Complete evidence coverage@5: BM25 56.67%, E5 55.00%, BGE-M3 72.00% | 300 answerable variants; provisional AI labels; identical input text |
+| Saved crop-filtered application v2 → v3 | Complete@5 91.33% → 95.00% | In-sample development retest; not the pure baseline configuration |
+| Historical Direct vs one-stage RAG | 0 vs 6 answer drafts out of 12 attempts per arm; 4 vs 2 failures | Separate 15-passage wheat development experiment; factual ratings pending |
+| Fresh functional reliability check | 12/15 matched proposed behavior (7/10 answer candidates, 5/5 controls) | Frozen fresh functional set; not human-scored factual accuracy |
+| Current answer-card smoke checks | 78/78 selected cases produced cited drafts in the intended language | Functional checks used during development; not verified answer accuracy |
+
+The signed wheat pilot (15 passages; 16 groups; 48 variants) is separate from the
+153-passage application and its 360 provisional variants. Positive pilot metrics
+include 36 variants; expanded positive metrics include 300. Unanswerables are
+retained but excluded from positive-evidence retrieval metrics.
+
+General Hindi/Hinglish LLM generation remains unreliable. The answer catalogue
+covers 26 topics (wheat 4, barley 6, spring maize 5, chickpea 6, mustard 5), and
+supports only recognized intents/conditions. Both source passages are required
+for supported two-topic questions. It does not provide a calibrated confidence
+score or certify agricultural correctness. The latest wording fixes were not
+used to rewrite saved benchmark results.
+
+Saved earlier check totals remain in their dated reports. Current report-polish verification: **741 Python tests and 18 frontend tests passed**. The independent saved-number audit passed 899 checks with no mismatches; 2,484 pre-existing private artifacts retained their hashes. The real launcher and raw-score display were checked on loopback port 8778.
+The separate QA scoring module implements EM/token F1 and answerability confusion
+counts with explicit failure denominators. Saved generator diagnostics use
+provisional AI references; these are not verified final QA accuracy.
 
 ## Current implementation
 
@@ -61,7 +144,7 @@ No model training, general query translation, voice or image analysis is impleme
 The application has optional bounded Hinglish glossary and everyday-word expansion;
 these do not alter research baselines. Historical retrieval experiments remain separate from RAG. Public
 source code/tests contain synthetic fixtures; research documents, extracted text,
-annotations, weights and experiment outputs remain local under ignored `data/`.
+original annotations, weights and experiment outputs remain local under ignored `data/`. Only the explicitly authorized source-text-free QA export and submission report are published.
 No synthetic result is a research finding.
 
 ## Setup and tests

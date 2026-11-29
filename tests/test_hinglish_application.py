@@ -59,6 +59,8 @@ def test_search_adapter_sends_only_transformed_question_and_retains_original(tmp
     before=[p.model_dump() for p in ps]
     q='barley ki katai kab kare'
     r=service.search({'query':q,'language':'hinglish','crop':'barley'})
+    assert all(item['score'] == 1 / item['ranking_diagnostics']['e5_rank'] for item in r['results'])
+    assert all(item['score_type'] == 'E5 cosine similarity' for item in r['results'])
     assert seen==[r['query_transformation']['search_query']] and seen[0]!=q
     assert r['query_transformation']['original_query']==q
     assert [p.model_dump() for p in ps]==before

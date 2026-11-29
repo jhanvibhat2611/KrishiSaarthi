@@ -153,3 +153,14 @@ test('generation failure remains distinct from abstention',async()=>{
  nodes.mode.value='local_e5';nodes.question.value='Synthetic question';nodes['generate-answer'].checked=true;await send();
  assert.ok(JSON.stringify(nodes['answer-panel']).includes('not an abstention'));assert.ok(JSON.stringify(nodes['answer-panel']).includes('timeout'));
 });
+
+test('raw real score is visible, uncalibrated and never converted to percent',async()=>{
+ for(const score of [0,0.8123456789,-0.2,null,'0.8']){
+  const {nodes,send}=setup(async()=>({ok:true,json:async()=>({mode:'local_e5',results:[{...result,score,metadata:{},document_metadata:{},evidence_span:{start_char:0,end_char:1,content_sha256:'synthetic'}}]})}));
+  nodes.mode.value='local_e5';nodes.question.value='synthetic';await send();const tree=JSON.stringify(nodes.results.children);
+  if(typeof score==='number'){
+   assert.ok(tree.includes(`${score} — uncalibrated retrieval score, not a probability`));
+   assert.ok(tree.includes('Topic assistance may change the displayed order'));
+  }else assert.ok(!tree.includes('uncalibrated retrieval score'));
+ }
+});

@@ -40,6 +40,10 @@ function render(items, real = false) {
     heading.append(el('span', real ? 'RETRIEVED EVIDENCE · LOCAL SOURCE' : 'DEMO / SYNTHETIC', 'tag'), el('h3', real ? `${item.metadata.crop || 'wheat'} · ${item.title}` : item.title));
     top.append(el('span', String(item.rank).padStart(2, '0'), 'rank'), heading);
     card.append(top, el('p', item.text, 'passage'), el('div', item.citation, 'source-line'));
+    if (real && typeof item.score === 'number' && Number.isFinite(item.score)) {
+      card.append(el('p', `${item.score} — uncalibrated retrieval score, not a probability`, 'source-line retrieval-score'));
+      card.append(el('p', 'Original E5 cosine similarity. Topic assistance may change the displayed order; the score is not answer confidence.', 'source-line'));
+    }
     for (const context of (real ? item.metadata.source_qualifications || [] : [])) {
       const note = el('aside', undefined, 'source-qualification');
       note.append(el('strong', 'Required source qualification — read with this passage'),

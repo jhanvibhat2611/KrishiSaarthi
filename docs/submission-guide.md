@@ -5,14 +5,22 @@
 KrishiSaarthi retrieves English crop evidence for English, Hindi and Hinglish
 questions. Its primary application uses pinned multilingual E5 and shows the top
 five passages with document/page references and canonical offsets. These are
-retrieval results, not generated answers or agricultural recommendations.
+retrieval results, not verified agricultural recommendations. Optional answer cards
+provide source-linked multilingual summaries for 26 topics; they are not general
+LLM generation, and their translations remain pending human review.
 
-The working application contains 124 passages across wheat, barley, spring maize,
-chickpea and rapeseed–mustard from Punjab's Rabi 2025–26 package of practices.
-The 15 inherited wheat passages retain their pilot selection; the 109 added
-passages are AI-assisted source selections, not human-verified research evidence. Source conditions and publication dates matter;
-Punjab evidence must not be presented as universally applicable. The approximately 100-passage application target has been exceeded; geographic and
-source diversity remain limited.
+The working application contains 153 passages across wheat (20), barley (28),
+season-specific maize (29), chickpea (36) and rapeseed–mustard (40), drawn from
+four official publications. Expanded source selection is AI-assisted, not newly
+human-verified research evidence. Dates, regions and cultivation conditions must
+remain attached to every passage.
+
+A separate expanded development dataset contains 120 nominal information needs
+and 360 language variants. Its 100 proposed answerable groups contribute 300
+scored variants; 20 negative-control groups contribute 60 excluded variants.
+The negatives reuse four templates across crops. All labels are provisional
+AI judgments, and no held-out claim is supported. See
+[assignment alignment](assignment-alignment.md) for honest completion status.
 
 ## Run the existing local application
 
@@ -43,11 +51,11 @@ the quality of real multilingual retrieval. Keep this distinction in the demo.
 ## Five-minute demonstration
 
 1. Show that the real local E5 collection is available.
-2. Submit one English question, its Hindi equivalent and a natural Hinglish variant.
-   For example, ask about differences in the descriptions of Karnal bunt and loose
-   smut. These are demonstration prompts, not new labeled evaluation records.
+2. Select Chickpea and enable source-linked answers. Try “When should I sow chickpea?”,
+   “चना कब बोना चाहिए?” and “chana kab ugaana chahiye” with automatic language detection.
+   These are demonstration prompts, not new labeled evaluation records.
 3. Expand citation details: passage ID, source document, physical page and offsets.
-   Explain that English source text is retained rather than automatically translated.
+   Explain that original English source text is retained alongside an AI-prepared summary in the requested language.
 4. Inspect whether the passages actually address both parts of the question; Top-5
    retrieval is not a guarantee of complete evidence or answerability.
 5. Show the explicit synthetic fallback and error/empty-input behavior separately.
@@ -73,7 +81,8 @@ are excluded from positive-evidence metrics and counted separately.
 
 | Material | Status and proper use |
 | --- | --- |
-| Application Multicrop v2 | 124 passages, five crop groups, one source; AI-assisted local collection |
+| Application Coverage v2 | 153 passages, five crop groups, four sources; AI-assisted local collection |
+| Expanded development evaluation | 360 AI-authored variants, provisional evidence labels, no independent held-out claim |
 | PAU Pilot v0.1 | 15 approved passages; frozen research corpus preserved |
 | Original retrieval evaluation | 16 information needs, 48 signed language variants; exploratory pilot only |
 | Other collected wheat documents | Review candidates or HOLD material; not automatically admitted |
@@ -93,9 +102,8 @@ The frozen research pilot, labels, HOLD decisions and prior results are unchange
 
 The expanded collection is an application dataset, not an automatically approved
 research corpus. Human assessment remains optional follow-up for the assignment
-but necessary before claiming human-verified evidence or answer quality. No new
-labeled evaluation has been run. Existing pilot scores do not describe performance
-on the expanded collection. UI visual polish can follow independently.
+but necessary before claiming human-verified evidence or answer quality. A separate provisional AI-label evaluation has been run on the expanded collection.
+Existing pilot scores do not describe its performance. UI visual polish can follow independently.
 
 See `docs/multicrop-application.md` for snapshot verification, the explicit launch
 command, cache reproduction and limitations. Do not publish local source text.
@@ -116,3 +124,17 @@ Keep `data/`, model weights, embeddings, annotations and experiment outputs out 
 Git. Share source, dependency lockfiles, tests and documentation. Provide research
 artifacts only through separately authorized local access. Human assessment may
 remain deferred, but its incompleteness must remain explicit in the report.
+
+## Current submission package
+
+Use `data/submission-final-v1/output/` rather than older paper drafts. It contains
+`paper.docx`, `paper.pdf`, `presentation.pptx`, `presentation.pdf`,
+`retrieval-results.csv`, `provenance.json` and a package checklist.
+The files remain private and Git-ignored. Do not distribute the corpus, model
+weights, translations or raw experiment outputs in a public repository.
+
+Fill in the student name, ID and affiliation before submission. The paper reports
+measured limitations rather than declaring all assignment requirements complete:
+general multilingual generated QA, calibrated answer confidence and human factual
+review remain open. Functional answer-card checks do not establish factual accuracy.
+No new model runs or research evaluations were performed to prepare this package.

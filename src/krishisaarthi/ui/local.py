@@ -117,7 +117,7 @@ class LocalRetrieval:
             p = self.passages[hit.passage_id]
             doc = self.documents[p.document_id]
             pages = [x.page_number for x in p.page_references]
-            results.append({'rank':len(results)+1, 'passage_id':p.passage_id, 'document_id':p.document_id,
+            results.append({'rank':len(results)+1, 'score':hit.score, 'score_type':'E5 cosine similarity', 'passage_id':p.passage_id, 'document_id':p.document_id,
                 'ranking_diagnostics':{'e5_rank':hit.rank,'topic_matches':matches.get(hit.passage_id, [])},
                 'title':p.domain_metadata.get('topic', doc.original_filename), 'text':p.text, 'pages':pages, 'source_url':doc.source_url,
                 'section':'Physical PDF pages: '+', '.join(map(str,pages)),

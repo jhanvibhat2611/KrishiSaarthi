@@ -107,3 +107,30 @@ def test_source_library_routes_and_unavailable_state(server):
     with pytest.raises(HTTPError) as exc:
         urlopen(Request(server+'/api/sources',headers={'Host':'outside.invalid'}))
     assert exc.value.code==403
+
+
+def test_real_answer_opt_in_and_no_synthetic_substitution(server):
+    from unittest.mock import patch
+    payload=b'{"query":"synthetic","language":"hi"}'
+    with pytest.raises(HTTPError) as exc:
+        urlopen(Request(server+'/api/answer-real',data=payload))
+    assert exc.value.code==503
+    class Retrieval:
+        def search(self,payload):raise AssertionError('handled by answer service')
+    class Answers:
+        def answer(self,payload):return {'mode':'local_e5','results':[], 'qa':{'status':'review_required','language':payload['language']}}
+    with patch.object(ThreadingHTTPServer,'retrieval',Retrieval(),create=True), patch.object(ThreadingHTTPServer,'answer_service',Answers(),create=True):
+        with urlopen(Request(server+'/api/answer-real',data=payload)) as r:
+            assert json.load(r)['qa']['language']=='hi'
+        with pytest.raises(HTTPError) as exc:
+            urlopen(Request(server+'/api/answer-real',data=payload,headers={'Origin':'https://attacker.invalid'}))
+        assert exc.value.code==403
+
+
+def test_auto_language_is_suggestion_not_gold_label(server):
+    payload={'query':'mitti kaisi hai','language':'auto'}
+    with urlopen(Request(server+'/api/search',data=json.dumps(payload).encode())) as r:
+        x=json.load(r)
+        assert x['language_detection']['language']=='hinglish'
+        assert x['language_detection']['confidence'] is None
+        assert x['language_detection']['user_override_available'] is True

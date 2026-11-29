@@ -188,3 +188,34 @@ def test_dry_husks_not_cob_drying_instruction():
  assert 'cob drying' not in matches['0']
  assert 'cob drying' in matches['1']
  assert ranked[0] is hits[1]
+
+
+def test_english_up_is_not_a_state_abbreviation():
+ from krishisaarthi.ui.ranking import regions
+ assert regions('When is earthing up done in Punjab?') == {'Punjab'}
+ assert regions('UP irrigation') == {'Uttar Pradesh'}
+ assert regions('up mein pani kab?') == {'Uttar Pradesh'}
+ assert regions('Plants dry up before cutting') == set()
+
+
+def test_literal_cultivar_code_matching_preserves_provenance():
+ hits, ps = example(['The fictional ZX 19 matures early.', 'The fictional ZX-73 has a different trait.'])
+ ranked,_ = rerank(hits,ps,[], 'Describe ZX 73')
+ assert ranked == [hits[1],hits[0]]
+ assert ranked[0].score == hits[1].score and ranked[0].rank == 2
+ # Numeric quantities alone and explicitly negated names do not promote codes.
+ assert rerank(hits,ps,[], 'What about 73 cm?')[0] == hits
+ assert rerank(hits,ps,[], 'Not ZX 73')[0] == hits
+
+
+@pytest.mark.parametrize('query,topic',[
+ ('Weather during early growth and maturity', 'climate'),
+ ('पकने के समय मौसम कैसा हो?', 'climate'),
+ ('jau ki growth aur pakne pe mausam?', 'climate'),
+ ('हाथ से निराई कब करनी है?', 'manual weeding'),
+ ('haath se gudai kab?', 'manual weeding'),
+ ('मिट्टी कब चढ़ानी चाहिए?', 'earthing up'),
+ ('mitti kab chadhani hai?', 'earthing up'),
+])
+def test_general_management_topics(query,topic):
+ assert topic in facets(query)

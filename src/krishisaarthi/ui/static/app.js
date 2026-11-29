@@ -1,4 +1,5 @@
 'use strict';
+const generateAnswer = document.querySelector('#generate-answer');
 const rankAssistance = document.querySelector('#rank-assistance');
 const form = document.querySelector('#search-form');
 const question = document.querySelector('#question');
@@ -80,7 +81,7 @@ const examples = {
 language.addEventListener('change', () => { question.lang = language.value === 'hi' ? 'hi' : language.value === 'hinglish' ? 'hi-Latn' : 'en'; });
 for (const button of document.querySelectorAll('[data-query]')) button.addEventListener('click', () => {
   mode.value = 'synthetic';
-  question.value = examples[language.value][button.dataset.query];
+  question.value = examples[language.value === 'auto' ? 'en' : language.value][button.dataset.query];
   error.hidden = true; question.removeAttribute('aria-invalid'); question.focus();
 });
 form.addEventListener('submit', async event => {
@@ -94,6 +95,8 @@ form.addEventListener('submit', async event => {
   answerPanel.hidden = true; answerPanel.replaceChildren();
   if (searchInterpretation) { searchInterpretation.hidden = true; searchInterpretation.textContent = ''; }
   const real = mode.value === 'local_e5';
+  const generating = real && Boolean(generateAnswer?.checked);
+  if (generateAnswer) generateAnswer.disabled = true;
   mode.disabled = true; if (crop) crop.disabled = true;
   busy = true; submit.disabled = true; language.disabled = true; question.disabled = true;
   for (const b of document.querySelectorAll('[data-query]')) b.disabled = true;
@@ -101,9 +104,10 @@ form.addEventListener('submit', async event => {
   status.textContent = real ? 'Searching local source evidence…' : 'Searching synthetic evidence…'; submit.textContent = 'Searching…';
   panel('Retrieving evidence', real ? 'Searching the selected local collection with E5.' : 'Looking for matching synthetic topics.');
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 60000);
+  const timer = setTimeout(() => controller.abort(), generating ? 200000 : 60000);
+  if (generating) status.textContent = 'Retrieving evidence and checking source-linked answer coverage…';
   try {
-    const response = await fetch(real ? '/api/retrieve' : '/api/search', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({query, language: language.value, ...(crop && real ? {crop:crop.value} : {}), ...(real && sourceFilter ? {source:sourceFilter.value,region:regionFilter.value} : {}), ...(real && normalizeHinglish ? {normalize_hinglish:normalizeHinglish.checked} : {}), ...(real && expandTerms ? {expand_terms:expandTerms.checked} : {}), ...(real && rankAssistance ? {rank_assistance:rankAssistance.checked} : {})}), signal: controller.signal});
+    const response = await fetch(real ? (generating ? '/api/answer-real' : '/api/retrieve') : '/api/search', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({query, language: language.value, ...(crop && real ? {crop:crop.value} : {}), ...(real && sourceFilter ? {source:sourceFilter.value,region:regionFilter.value} : {}), ...(real && normalizeHinglish ? {normalize_hinglish:normalizeHinglish.checked} : {}), ...(real && expandTerms ? {expand_terms:expandTerms.checked} : {}), ...(real && rankAssistance ? {rank_assistance:rankAssistance.checked} : {})}), signal: controller.signal});
     if (!response.ok) throw new Error('Request failed');
     const data = await response.json();
     if (data.mode !== (real ? 'local_e5' : 'synthetic') || !Array.isArray(data.results)) throw new Error('Invalid retrieval response');
@@ -135,13 +139,15 @@ form.addEventListener('submit', async event => {
         status.textContent = 'मूल अंग्रेज़ी स्रोत और उनकी शर्तें नीचे देखें। स्रोत का मिलना पूर्ण उत्तर या कृषि संबंधी सत्यापन नहीं है.' + (data.availability_notices?.length ? ' '+data.availability_notices.map(n=>n.message).join(' ') : '');
       }
     }
+    if (data.language_detection) status.textContent += ` Language suggestion: ${data.language_detection.language}; choose a language manually if incorrect.`;
+    if (generating && data.qa) renderAnswer(data.qa);
     if (data.results.length) render(data.results, real);
     else panel('No passages found', 'No evidence was returned. This does not establish whether an answer exists elsewhere.');
   } catch (_) {
     status.textContent = 'Search could not be completed.';
     panel('Local retrieval is unavailable', 'Check the backend, or explicitly select the synthetic demo fallback. No alternative results were substituted.', true);
   } finally {
-    clearTimeout(timer); mode.disabled = false; if (crop) crop.disabled = false; busy = false; submit.disabled = false; language.disabled = false; question.disabled = false;
+    clearTimeout(timer); if (generateAnswer) generateAnswer.disabled = false; mode.disabled = false; if (crop) crop.disabled = false; busy = false; submit.disabled = false; language.disabled = false; question.disabled = false;
     for (const b of document.querySelectorAll('[data-query]')) b.disabled = false;
     results.setAttribute('aria-busy', 'false'); submit.textContent = language.value === 'hi' ? 'स्रोत खोजें' : 'Find evidence';
   }
@@ -169,7 +175,7 @@ if (collectionInfo && crop) {
       crop.addEventListener('change', updateCoverage);
       updateCoverage();
     }
-    collectionInfo.textContent = `${c.version} · ${c.passage_count} passages · ${Object.keys(c.crop_counts).length} crop groups. ${c.curation}`;
+    collectionInfo.textContent = `${c.passage_count} passages across ${Object.keys(c.crop_counts).length} crop groups.`;
     const labels = {wheat:'Wheat / गेहूँ',barley:'Barley / जौ',maize:c.multisource ? 'Maize / मक्का (check season)' : 'Spring maize / मक्का',chickpea:'Chickpea / चना',mustard:'Rapeseed–mustard / सरसों'};
     for (const [key, n] of Object.entries(c.crop_counts)) {
       const option = el('option', `${labels[key] || key} (${n})`);
@@ -183,4 +189,24 @@ if (collectionInfo && crop) {
       question.focus();
     }
   }).catch(() => { collectionInfo.textContent = 'Collection status unavailable; check the local backend.'; });
+}
+
+function renderAnswer(qa) {
+  answerPanel.hidden = false;
+  answerPanel.replaceChildren();
+  answerPanel.lang = qa.language === 'hi' ? 'hi' : qa.language === 'hinglish' ? 'hi-Latn' : 'en';
+  const titles = qa.language === 'hi'
+    ? {review_required:'स्रोत-आधारित मसौदा — सत्यापन बाकी है', insufficient_evidence:'पर्याप्त जानकारी नहीं मिली', generation_error:'उत्तर तैयार नहीं हो सका', generation_unavailable:'इस भाषा में उत्तर अभी उपलब्ध नहीं है'}
+    : {review_required:'Source-cited draft — review required', insufficient_evidence:'Insufficient evidence to answer', generation_error:'Generation failed — not an abstention', generation_unavailable:'Answer language unavailable — evidence remains available'};
+  answerPanel.append(el('h2', titles[qa.status] || 'Unverified result'));
+  for (const claim of qa.claims || []) {
+    answerPanel.append(el('p', claim.text));
+    for (const handle of claim.evidence_handles || []) {
+      const citation = (qa.citations || []).find(c => c.handle === handle);
+      if (citation) answerPanel.append(el('p', `${handle} · ${citation.provenance.filename} · PDF page(s) ${citation.provenance.pages.map(p=>p.page_number).join(', ')} · ${citation.provenance.passage_id}`, 'source-line'));
+    }
+  }
+  if (qa.reason) answerPanel.append(el('p', qa.reason));
+  answerPanel.append(el('p', qa.language === 'hi' ? 'मसौदा सत्यापित कृषि सलाह नहीं है। नीचे मूल स्रोत, क्षेत्र और शर्तें देखें।' : 'Citation structure is checked, factual support is not certified. Read the source dates, regions and conditions below.', 'response-scope'));
+  if (qa.failure_category) answerPanel.append(el('p', `Failure: ${qa.failure_category}`, 'source-line'));
 }

@@ -70,7 +70,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self.path == '/api/status':
             service = getattr(self.server, 'retrieval', None)
-            status = {'live_available':service is not None}
+            status = {'live_available':service is not None, 'generation_available':getattr(self.server, 'answer_service', None) is not None}
             if service is not None and hasattr(service, 'collection_info'):
                 status['collection'] = service.collection_info
             self.reply(200, json.dumps(status).encode()); return
@@ -82,7 +82,7 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(200, (STATIC / name).read_bytes(), kind)
 
     def do_POST(self):
-        if self.path not in ('/api/search', '/api/answer', '/api/retrieve'):
+        if self.path not in ('/api/search', '/api/answer', '/api/retrieve', '/api/answer-real'):
             self.reply(404, b'{"error":"Not found"}')
             return
         if not self.allowed_host():
@@ -96,19 +96,32 @@ class Handler(BaseHTTPRequestHandler):
             if not 0 < length <= 8192:
                 raise ValueError('Request is too large or empty.')
             payload = json.loads(self.rfile.read(length))
-            if self.path == '/api/retrieve':
+            detected = None
+            if isinstance(payload, dict) and payload.get('language') == 'auto':
+                from .language import detect_language
+                detected = detect_language(payload.get('query'))
+                payload = {**payload, 'language': detected}
+            if self.path in ('/api/retrieve', '/api/answer-real'):
                 validate_payload(payload)
                 service = getattr(self.server, 'retrieval', None)
                 if service is None:
                     self.reply(503, b'{"error":"Local E5 unavailable; choose the synthetic fallback explicitly."}'); return
                 try:
-                    result = service.search(payload)
+                    if self.path == '/api/answer-real':
+                        answer_service = getattr(self.server, 'answer_service', None)
+                        if answer_service is None:
+                            self.reply(503, b'{"error":"Local answer generation is not enabled. Evidence search remains available."}'); return
+                        result = answer_service.answer(payload)
+                    else:
+                        result = service.search(payload)
                 except Exception:
                     self.reply(503, b'{"error":"Local retrieval failed. No fallback was substituted."}'); return
             else:
                 result = search(payload)
             if self.path == '/api/answer':
                 result['qa'] = answer_question(payload['query'], payload['language'], result['results']).model_dump()
+            if detected is not None:
+                result['language_detection'] = {'language': detected, 'method': 'script-and-vocabulary-heuristic', 'confidence': None, 'user_override_available': True}
             self.reply(200, json.dumps(result, ensure_ascii=False).encode())
         except (ValueError, UnicodeError):
             self.reply(400, b'{"error":"Enter a valid question (up to 1,000 characters) and language."}')
@@ -117,10 +130,14 @@ class Handler(BaseHTTPRequestHandler):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--port', type=int, default=8765)
+    parser.add_argument('--language-cards', type=Path, help='Private bounded multilingual answer catalogue; no generator')
+    parser.add_argument('--answers', action='store_true', help='Enable explicit local Qwen draft requests; no automatic generation')
     parser.add_argument('--real', action='store_true', help='Require frozen PAU/E5 artifacts; fail rather than rebuild')
     parser.add_argument('--root', type=Path, default=Path.cwd())
     parser.add_argument('--collection', type=Path, help='Explicit private application snapshot; requires --real and an existing E5 cache')
     args = parser.parse_args()
+    if (args.answers or args.language_cards) and not args.real:
+        parser.error('--answers requires --real')
     if args.collection and not args.real:
         parser.error('--collection requires --real')
     retrieval = None
@@ -133,6 +150,14 @@ def main():
             retrieval = LocalRetrieval(args.root)
     server = ThreadingHTTPServer(('127.0.0.1', args.port), Handler)
     server.retrieval = retrieval
+    if args.language_cards:
+        from ..rag.application_answer import ApplicationAnswer
+        from ..rag.language_cards import LanguageCards
+        server.answer_service = ApplicationAnswer(retrieval, None, language_cards=LanguageCards(args.language_cards))
+    elif args.answers:
+        from ..rag.application_answer import ApplicationAnswer
+        from ..rag.application_worker import LocalDecoder
+        server.answer_service = ApplicationAnswer(retrieval, LocalDecoder(args.root))
     print(f'KrishiSaarthi local evidence: http://127.0.0.1:{server.server_port}', flush=True)
     try:
         server.serve_forever()

@@ -170,7 +170,7 @@ class ApplicationRetrieval(LocalRetrieval):
         self.collection_info['sources'] = {d.document_id: d.domain_metadata.get('title', d.original_filename) for d in docs}
         self.collection_info['regions'] = sorted({r for d in docs for r in d.domain_metadata.get('geographic_applicability', [])})
         self.collection_info['multisource'] = len(docs)>1
-        self.collection_info['curation'] = 'AI-assisted source selection; not human-verified. Original pilot review retained for inherited wheat passages.'
+        self.collection_info['curation'] = 'Expanded source selection; not human-verified. Original pilot review retained for inherited wheat passages.'
         encoder, spec = load_encoder(root)
         if len(docs)>1:
             spec = {**spec, 'application_context': 'source-metadata-v2'}

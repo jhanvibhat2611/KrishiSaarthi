@@ -13,4 +13,8 @@ if [ ! -f "$repo/data/application-coverage-v2/final-snapshot/manifest.json" ]; t
 fi
 export PYTHONDONTWRITEBYTECODE=1
 export PYTHONPATH="$repo/src"
-exec "$repo/.venv/bin/python" -m krishisaarthi.ui.server --root "$repo" --real --collection "$repo/data/application-coverage-v2/final-snapshot" --port "${PORT:-8767}"
+set --
+if [ "${ENABLE_LOCAL_ANSWERS:-1}" = "1" ]; then
+  set -- --language-cards "$repo/data/application-language-cards-v2/cards.json"
+fi
+exec "$repo/.venv/bin/python" -m krishisaarthi.ui.server --root "$repo" --real --collection "$repo/data/application-coverage-v2/final-snapshot" --port "${PORT:-8767}" "$@"

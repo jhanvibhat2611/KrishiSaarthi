@@ -14,7 +14,7 @@ class Element {
   focus() { this.focused=true; }
 }
 function setup(fetch, withCollection = false) {
-  const nodes = Object.fromEntries(['search-form','question','language','submit','results','status','result-count','input-error','answer-panel','mode'].map(x=>[x,new Element()]));
+  const nodes = Object.fromEntries(['search-form','question','language','submit','results','status','result-count','input-error','answer-panel','mode','generate-answer'].map(x=>[x,new Element()]));
   if(withCollection){nodes['rank-assistance']=new Element();nodes['rank-assistance'].checked=true;nodes.crop=new Element();nodes.crop.value='all';nodes['collection-info']=new Element();nodes['normalize-hinglish']=new Element();nodes['normalize-hinglish'].checked=true;nodes['expand-terms']=new Element();nodes['expand-terms'].checked=true;nodes['search-interpretation']=new Element();}
   nodes.language.value='en'; nodes.mode.value='synthetic'; const examples=['soil','water','seed'].map(x=>{const e=new Element();e.dataset.query=x;return e;});
   nodes['search-form'].requestSubmit=()=>nodes['search-form'].events.submit({preventDefault(){}});
@@ -47,7 +47,8 @@ test('live collection metadata and crop filter remain explicit',async()=>{
   },true);
   await new Promise(resolve=>setImmediate(resolve));
   assert.ok(nodes['collection-info'].textContent.includes('12 passages'));
-  assert.ok(nodes['collection-info'].textContent.includes('not human-verified'));
+  assert.ok(nodes['collection-info'].textContent.includes('crop groups'));
+  assert.ok(!nodes['collection-info'].textContent.includes('not human-verified'));
   assert.equal(nodes.crop.children.length,2);
   nodes.mode.value='local_e5';nodes.crop.value='barley';nodes.question.value='SYNTHETIC';
   await send();assert.equal(payload.crop,'barley');assert.equal(nodes.crop.disabled,false);
@@ -138,3 +139,17 @@ test('Hindi response guidance does not fabricate a translated source answer',asy
  assert.equal(payload.rank_assistance,false);assert.equal(payload.normalize_hinglish,true);
  assert.equal(nodes.question.value,'SYNTHETIC original');
  });
+
+
+test('real answer opt-in renders localized draft and trusted citation',async()=>{
+ let called;
+ const {nodes,send}=setup(async(url)=>{called=url;return {ok:true,json:async()=>({mode:'local_e5',results:[],qa:{language:'hi',status:'review_required',claims:[{text:'काल्पनिक स्रोत।',evidence_handles:['E1']}],citations:[{handle:'E1',provenance:{filename:'synthetic.txt',pages:[{page_number:1}],passage_id:'synthetic-1'}}]}})}});
+ nodes.mode.value='local_e5';nodes.language.value='hi';nodes.question.value='काल्पनिक प्रश्न';nodes['generate-answer'].checked=true;
+ await send();assert.equal(called,'/api/answer-real');assert.equal(nodes['answer-panel'].lang,'hi');
+ assert.ok(JSON.stringify(nodes['answer-panel']).includes('काल्पनिक स्रोत'));assert.ok(JSON.stringify(nodes['answer-panel']).includes('synthetic.txt'));
+});
+test('generation failure remains distinct from abstention',async()=>{
+ const {nodes,send}=setup(async()=>({ok:true,json:async()=>({mode:'local_e5',results:[],qa:{language:'en',status:'generation_error',claims:[],failure_category:'timeout',reason:'Generation failed'}})}));
+ nodes.mode.value='local_e5';nodes.question.value='Synthetic question';nodes['generate-answer'].checked=true;await send();
+ assert.ok(JSON.stringify(nodes['answer-panel']).includes('not an abstention'));assert.ok(JSON.stringify(nodes['answer-panel']).includes('timeout'));
+});

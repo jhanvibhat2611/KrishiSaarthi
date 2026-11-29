@@ -7,7 +7,7 @@ learned from research labels and no cosine score is presented as confidence.
 """
 import re
 
-VERSION = 'application-topic-ranking-v2'
+VERSION = 'application-topic-ranking-v3'
 WINDOW = 20
 # (canonical topic, explicit query expressions, passage-text expressions)
 TOPICS = (
@@ -16,11 +16,14 @@ TOPICS = (
  ('seed rate', r'seed\s+(?:rate|quantity|amount)|(?:amount|quantity).{0,15}seed|how\s+much\s+seed|beej.{0,35}(?:kitn|matra|maatra|dar)|(?:बीज|बीजों).{0,30}(?:दर|मात्रा|कितन)|कितन\w*.{0,20}बीज', r'seed\s+rate|\d[\d.\-– ]*\s*kg.{0,25}seed|seed.{0,25}\d[\d.\-– ]*\s*kg'),
  ('irrigation', r'irrigat\w*|watering|watered|(?:paani|pani).{0,30}(?:kab|den|kitn)|(?:kab|pehla).{0,30}(?:paani|pani)|sinchai|sichai|सिंचाई|सिचाई|पानी', r'\birrigation\b|\birrigations\b|\birrigate\b'),
  ('sowing time', r'(?:when|time|month|season).{0,55}(?:sow|plant)|(?:sow|plant).{0,55}(?:when|time|month)|kab.{0,35}(?:ugaa?na|ugaa?ye|bo(?:na|ne|ni)|bu[wv]a?i)|(?:बुवाई|बुआई|बोना|बोने|उगाना).{0,35}(?:कब|समय|महीन)|कब.{0,35}(?:बो|बुवाई|बुआई|उगा)', r'(?:sow|plant).{0,100}(?:january|february|march|april|may|june|july|august|september|october|november|december|fortnight|season)|(?:time of sowing|sowing time)'),
- ('harvesting', r'harvest\w*|ready.{0,25}cut|kaat\w*|kat[aā][iy]\w*|कटाई|काटने|काटना', r'harvest\w*|thresh\w*'),
+ ('harvesting', r'harvest\w*|(?:when|time).{0,45}\bcut\b|ready.{0,25}cut|kaat\w*|kat[aā][iy]\w*|कटाई|काटने|काटना', r'harvest\w*|thresh\w*'),
  ('cob drying', r'cobs?.{0,40}dr(?:y|ied)|dr(?:y|ied).{0,40}cobs?|भुट्ट.{0,40}सुख|bhutt.{0,40}sukh', r'\b(?:ears?|cobs?)\b[^.!?]{0,50}(?:should|must|need|are to)[^.!?]{0,35}dri(?:ed|ying)|\bdry\s+(?:the\s+)?(?:ears?|cobs?)\b'),
  ('storage', r'stor(?:e|age|ing)|damp|bhandar\w*|भंडार\w*|भण्डार\w*|संग्रह|रखने', r'stor(?:e|age|ing)'),
  ('soil suitability', r'soil|mitti|मिट्टी|मृदा', r'soil'),
  ('varieties', r'variet\w*|cultivar\w*|kism\w*|kisam\w*|किस्म\w*|प्रजाति\w*', r'variet\w*|cultivar\w*'),
+ ('climate', r'climat\w*|जलवायु|\bmausam\b|मौसम|weather.{0,50}(?:growth|maturity)|(?:growth|maturity).{0,50}weather|mausam.{0,30}(?:pak|growth)|(?:growth|pakne).{0,30}mausam|(?:बढ़वार|पकने).{0,40}मौसम', r'climatic requirements|climate|weather.{0,70}(?:growth|maturity)|(?:growth|maturity).{0,70}weather'),
+ ('manual weeding', r'hand.hoe|manual.hoe|निराई|गुड़ाई|गुडाई|\bgudai\b|\bhoeing\b', r'hoeings?|hand.weeding|weed control'),
+ ('earthing up', r'earthing\s+up|earthed\s+up|मिट्टी.{0,15}चढ़|mitti.{0,20}chadh', r'earth(?:ing|ed)\s+up'),
  ('nutrient deficiency', r'deficien\w*|kami|कमी|अभाव', r'deficien\w*'),
 )
 NEGATION = r'\b(?:not|without|except|nahi|nahin|bina|mat)\b|नहीं|नही|बिना|छोड़कर'
@@ -54,14 +57,18 @@ def prepare(transformation, enabled=True):
 
 REGIONS = {
  'Punjab': r'\bpunjab\b|पंजाब',
- 'Uttar Pradesh': r'uttar\s+pradesh|\bUP\b|उत्तर\s*प्रदेश',
+ 'Uttar Pradesh': r'uttar\s+pradesh|उत्तर\s*प्रदेश',
  'Haryana': r'haryana|हरियाणा',
  'Delhi': r'delhi|दिल्ली',
  'Tamil Nadu': r'tamil\s*nadu|तमिल\s*नाडु',
 }
 
 def regions(text):
-    return {name for name, pattern in REGIONS.items() if re.search(pattern,text,re.I)}
+    found = {name for name, pattern in REGIONS.items() if re.search(pattern,text,re.I)}
+    # Upper-case state abbreviation is distinct from the English preposition.
+    if re.search(r'\bUP\b', text) or re.search(r'\bup\s+(?:mein|me|में|ki|ke)\b', text):
+        found.add('Uttar Pradesh')
+    return found
 
 def context_compatible(passage, question):
     """Exclude explicit scope conflicts; unknown scope is not certified as a match.
@@ -79,6 +86,12 @@ def context_compatible(passage, question):
     if sole and re.search(r'intercrop|nursery|transplant',scope+' '+passage.domain_metadata.get('topic', ''),re.I):
         return False
     return True
+
+
+def cultivar_codes(text):
+    """Observable letter-number identifiers; never bare quantities or label IDs."""
+    return {re.sub(r'[\s-]+', '', m.group()).casefold()
+            for m in re.finditer(r'(?<!\w)[A-Za-z]{2,10}[ -]*[0-9]{1,5}(?!\w)', text)}
 
 
 def rerank(hits, passages, topics, question=''):
@@ -100,5 +113,9 @@ def rerank(hits, passages, topics, question=''):
         matches[hit.passage_id]=[t for t in topics if re.search(patterns[t],text,re.I)]
     # Stable sort preserves deterministic E5 ties and provenance; scores remain
     # cosine scores, never overwritten by lexical counts.
-    ordered=sorted(pool,key=lambda h:-len(matches[h.passage_id])) if topics else pool
+    codes = set() if re.search(NEGATION, question, re.I) else cultivar_codes(question)
+    def priority(hit):
+        named_matches = len(codes & cultivar_codes(passages[hit.passage_id].text))
+        return (-named_matches, -len(matches[hit.passage_id]))
+    ordered=sorted(pool,key=priority) if topics or codes else pool
     return ordered+list(hits[WINDOW:]), matches

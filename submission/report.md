@@ -1,9 +1,10 @@
 KrishiSaarthi Multilingual Agricultural Evidence Retrieval and Controlled QA
 
 Jhanvi Bhat (S24CSEU0687) · Nishika Upadhyay (S24CSEU0606)
-Shruti Maheshwari (S24CSEU0528)
+Shruti Maheshwari (S24CSEU0528) · Supriya Sharma (S24CSEU0571)
 CSET 346 Natural Language Processing
 30 November 2026
+Mentor: Dr. Ankur Kumar Singh
 
 Abstract—On the unfiltered comparison, BGE-M3 achieves 72.00% complete evidence coverage@5, versus BM25’s 56.67% and multilingual E5’s 55.00%. KrishiSaarthi searches 153 passages from four official publications across five crop groups. Its 120 information needs have 360 English, Hindi and Hinglish variants; positive retrieval metrics include 300 answerable variants and exclude 60 negatives. Complete coverage requires all designated evidence spans. Separate crop-filtered application corrections raise coverage@5 from 91.33% to 95.00% on development data, not out of sample. A BGE-M3 top-score threshold fitted and tested on the same data reaches 86.11% answerability accuracy and 91.86% F1, versus the always-answerable baseline’s 83.33% accuracy and 90.91% F1; it rejects only 28 of 60 negatives. In a separate Direct-versus-RAG experiment, 12 calls per arm produce zero versus six draft answers; Hindi produces no valid RAG drafts. The working app therefore uses bounded source-linked multilingual summaries. Retrieval coverage and valid citation structure do not establish factual correctness, and the detector is not calibrated answer confidence.
 
